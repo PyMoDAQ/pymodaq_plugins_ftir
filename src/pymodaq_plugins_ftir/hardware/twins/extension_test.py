@@ -7,3 +7,12 @@ Created the 27/11/2026
 Main code for the spectrometer project with Raspberry Pi
 
 """
+
+
+
+
+
+
+
+
+
