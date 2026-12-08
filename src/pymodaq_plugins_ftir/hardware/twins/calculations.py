@@ -12,20 +12,21 @@ import numpy as np
 from pymodaq_data import Q_, ureg
 
 from pymodaq_plugins_ftir.hardware.twins.calibration_factory import CalibrationFactory
+from pymodaq_plugins_ftir.hardware.twins.materials import ALPHA_BBO
 
+# Hardware constants with units
+ALPHA = Q_(15, 'deg')    # Apex angle of the prism (wedge)
+D_MAX = Q_(25, 'mm')     # Maximum travel range of the stage / wedge
+V_MAX = Q_(20, 'mm/s')   # Maximum velocity of the SmarAct stage
+FE_MAX = Q_(100, 'kHz')  # Maximum sampling rate of the MCC 128 card
 
-# Constantes matérielles avec leurs unités
-DELTA_N = 0.118          # Biréfringence approximative de l'α-BBO (sans unité)
-ALPHA = Q_(15, 'deg')    # Angle au sommet du prisme (wedge)
-D_MAX = Q_(25, 'mm')     # Course maximale de la platine / du wedge
-V_MAX = Q_(20, 'mm/s')   # Vitesse maximale de la platine SmarAct
-FE_MAX = Q_(100, 'kHz')  # Fréquence d'échantillonnage max de la carte MCC 128
+# Factor 2 compensating the Hann window broadening in FFT
+HANN_FACTOR = 2.0
 
-
+# Compute (delta_x, v, T_acq, fe, N) from the 5 user input parameters.
 def calcul_parametres(lambda_min, lambda_max, delta_lambda, T_acq, n_q):
-    """Calcule (delta_x, v, T_acq, fe, N) à partir des 5 consignes."""
 
-    # Vérifications
+    # Input validation
     if lambda_min <= 0 or lambda_max <= lambda_min:
         raise ValueError("Il faut 0 < lambda_min < lambda_max.")
     if delta_lambda <= 0 or delta_lambda >= (lambda_max - lambda_min):
@@ -36,7 +37,8 @@ def calcul_parametres(lambda_min, lambda_max, delta_lambda, T_acq, n_q):
         raise ValueError("Critère de Shannon non respecté : il faut n_q >= 2.")
 
     lambda_0 = (lambda_min + lambda_max) / 2
-    delta_x = ((lambda_0**2 / delta_lambda) / (DELTA_N * np.tan(ALPHA))).to('mm')
+    delta_n_0 = ALPHA_BBO.delta_n(lambda_0.to('nm').magnitude)
+    delta_x = (HANN_FACTOR * (lambda_0**2 / delta_lambda) / (delta_n_0 * np.tan(ALPHA))).to('mm')
 
     if delta_x > D_MAX:
         raise ValueError(f"Course {delta_x:.2f~} > max {D_MAX:~} "
@@ -47,27 +49,26 @@ def calcul_parametres(lambda_min, lambda_max, delta_lambda, T_acq, n_q):
         v = V_MAX
         T_acq = (delta_x / v).to('s')
 
-
-    fe = (n_q * DELTA_N * np.tan(ALPHA) * v / lambda_min).to('Hz')
+    # Maximum birefringence over [lambda_min, lambda_max] (normal dispersion: max at lambda_min)
+    delta_n_max = ALPHA_BBO.delta_n(lambda_min.to('nm').magnitude)
+    fe = (n_q * delta_n_max * np.tan(ALPHA) * v / lambda_min).to('Hz')
     if fe > FE_MAX:
-        raise ValueError(f"fe ({fe:.1f}) dépasse la limite de la carte ({FE_MAX}).")
+        raise ValueError(f"fe ({fe:.1f~}) dépasse la limite de la carte ({FE_MAX:~}).")
     N = int(np.ceil((T_acq * fe).to('dimensionless').magnitude))
 
     return delta_x, v, T_acq, fe, N
 
-
+# Convert the time-domain interferogram into a calibrated wavelength spectrum using CalibrationFactory.
 def calcul_spectre(signal, fe, v, lambda_min, lambda_max, calibration_name='Sellmeier'):
-    """Fait le lien entre tes paramètres et la FFT de CalibrationFactory."""
-    # Temps -> épaisseur de cristal
+    # Time -> crystal thickness difference
     t = np.arange(len(signal)) / fe
     thickness_nm = (v * t * np.tan(ALPHA)).to('nm').magnitude
 
-    # Tableau de longueurs d'onde en nm
+    # Wavelength grid in nm
     wl_grid = np.linspace(lambda_min.to('nm').magnitude, lambda_max.to('nm').magnitude, 2000)
 
-    # Appel à la FFT de la calibration
+    # Compute the calibrated FFT spectrum
     cal = CalibrationFactory.create(calibration_name)
     wl_nm, spectre = cal.spectrum(thickness_nm, signal, wavelength_nm=wl_grid)
 
     return wl_nm * ureg.nm, spectre
-
