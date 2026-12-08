@@ -26,17 +26,15 @@ class FTIRExtension(CustomExt):
             {'title': 'Acquisition time (s)', 'name': 't_acq', 'type': 'float', 'value': 3.0, 'min': 0.01},
             {'title': 'Oversampling n_q', 'name': 'nq', 'type': 'int', 'value': 10, 'min': 2},
             {'title': 'FFT calibration', 'name': 'calibration', 'type': 'list',
-             'limits': ['Sellmeier', 'Single point'], 'value': 'Sellmeier'},
-        ]},
+             'limits': ['Sellmeier', 'Single point'], 'value': 'Sellmeier'},]},
+
         {'title': 'Calculated Parameters', 'name': 'calculs', 'type': 'group', 'children': [
             {'title': 'State', 'name': 'etat', 'type': 'multistate_led',
              'limits': 'status', 'value': Status.IDLE},
             {'title': 'Travel range Delta_x (mm)', 'name': 'delta_x', 'type': 'float', 'value': 0.0, 'readonly': True},
             {'title': 'Velocity v (mm/s)', 'name': 'vitesse', 'type': 'float', 'value': 0.0, 'readonly': True},
             {'title': 'Sampling frequency fe (Hz)', 'name': 'fe', 'type': 'float', 'value': 0.0, 'readonly': True},
-            {'title': 'Number of points N', 'name': 'n_pts', 'type': 'int', 'value': 0, 'readonly': True},
-        ]},
-    ]
+            {'title': 'Number of points N', 'name': 'n_pts', 'type': 'int', 'value': 0, 'readonly': True},]},]
 
     # Initialize the FTIR extension user interface and compute initial scan parameters.
     def __init__(self, dockarea, dashboard):
@@ -143,8 +141,7 @@ class FTIRExtension(CustomExt):
         self._set_status(f'Moving to start position ({start_mm:.3f} mm)...', state=Status.RUNNING)
         mm.move_actuators_with_callback(
             DataToExport('actuators', data=[DataActuator(stage.title, data=start_mm, units='mm')]),
-            callback=self.on_stage_move_done,
-        )
+            callback=self.on_stage_move_done,)
         mm.actuators_timeout_timer.stop()
 
     # Launch the continuous stage scan to the end position concurrently with the detector acquisition.
